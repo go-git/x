@@ -248,7 +248,7 @@ func TestFromConfigSSHAgentPrivateKeyPath(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "id_ed25519.pub"), gossh.MarshalAuthorizedKey(sshPub), 0o600))
 
-	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct // only PrivateKey is required
+	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct_v5 // only PrivateKey is required
 		PrivateKey: priv,
 	}))
 
@@ -536,7 +536,7 @@ func TestFromConfigSSHAgentHomeTildePubKey(t *testing.T) {
 	require.NoError(t, err)
 
 	keyring := agent.NewKeyring()
-	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct // only PrivateKey is required
+	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct_v5 // only PrivateKey is required
 		PrivateKey: priv,
 	}))
 
@@ -676,7 +676,7 @@ func addAgentKey(t *testing.T, keyring agent.Agent, pubPath string) gossh.Public
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 
-	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct // only PrivateKey is required
+	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct_v5 // only PrivateKey is required
 		PrivateKey: priv,
 	}))
 

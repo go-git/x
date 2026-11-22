@@ -3,6 +3,8 @@ linters:
   default: all
   disable:
   - depguard
+  - exhaustruct # Deprecated in favour of exhaustruct_v5.
+  - gomodguard # Deprecated in favour of gomodguard_v2.
   - wsl
   settings:
     gomoddirectives:
@@ -40,4 +42,6 @@ formatters:
         - pattern: 'interface{}'
           replacement: 'any'
     gofumpt:
-      extra-rules: true
+      extra:
+        group-params: true
+        clothe-returns: true
