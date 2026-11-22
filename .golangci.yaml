@@ -17,6 +17,15 @@ linters:
       allow-first-in-block: true
       allow-whole-block: false
       branch-max-lines: 2
+  exclusions:
+    rules:
+      # These constructors return unexported types on purpose. revive only
+      # reports them on Go 1.26, so inline nolint directives would be flagged
+      # as unused by nolintlint on Go 1.27.
+      - path: plugin/objectsigner/(gpg/gpg|program/program|ssh/ssh)\.go
+        linters:
+          - revive
+        text: unexported-return
 
 formatters:
   enable:

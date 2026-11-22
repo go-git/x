@@ -22,8 +22,6 @@ var (
 
 // FromKey creates a new GPG signer that uses the provided OpenPGP entity
 // to produce armored detached signatures.
-//
-//nolint:revive // returning unexported *signer is intentional; callers use it via interface inference
 func FromKey(key *openpgp.Entity) (*signer, error) {
 	if key == nil {
 		return nil, ErrNilSigner
