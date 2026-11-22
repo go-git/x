@@ -431,6 +431,7 @@ type execCommand struct {
 }
 
 func newExecCommand(ctx context.Context, program string, args ...string) *execCommand {
+	//nolint:gosec // G204: program is the caller-configured signer, like git's gpg.program.
 	cmd := exec.CommandContext(ctx, program, args...)
 
 	return &execCommand{
