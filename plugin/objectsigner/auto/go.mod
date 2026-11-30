@@ -3,7 +3,7 @@ module github.com/go-git/x/plugin/objectsigner/auto
 go 1.26.0
 
 require (
-	github.com/ProtonMail/go-crypto v1.3.0
+	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/go-git/go-billy/v6 v6.0.0-20260328065524-593ae452e14d
 	github.com/go-git/x/plugin/objectsigner/gpg v0.2.0
 	github.com/go-git/x/plugin/objectsigner/ssh v0.2.0
