@@ -2,7 +2,7 @@ GOCMD  = go
 GOTEST = $(GOCMD) test
 
 # renovate: datasource=github-tags depName=golangci/golangci-lint
-GOLANGCI_VERSION ?= v2.9.0
+GOLANGCI_VERSION ?= v2.15.0
 
 ROOT      := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 TOOLS_BIN := $(shell mkdir -p $(ROOT)build/tools && realpath $(ROOT)build/tools)
