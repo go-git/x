@@ -36,10 +36,10 @@
 // Package adler32 implements the Adler-32 checksum defined in RFC 1950,
 // using SIMD instructions where the CPU supports them.
 //
-// The results are identical to the standard library's hash/adler32. On
-// amd64 with AVX2 the checksum is computed with a vectorised kernel. Other
-// platforms, CPUs without AVX2 and builds using the purego tag use a
-// portable Go implementation.
+// The results are identical to the standard library's hash/adler32. The
+// checksum is computed with vectorised kernels on amd64 with AVX2 and on
+// arm64 with NEON. Other platforms, amd64 CPUs without AVX2 and builds
+// using the purego tag use a portable Go implementation.
 package adler32
 
 import (
