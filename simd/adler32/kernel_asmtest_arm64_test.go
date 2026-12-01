@@ -9,7 +9,7 @@ import "testing"
 // vector register the caller does not own set to all ones.
 //
 //go:noescape
-func callSumsNEONDirtyRegs(buf []byte, cols *[blockSize]uint16) (sum, prefix uint32)
+func callSumsNEONDirtyRegs(buf []byte) (sum, weighted, prefix uint32)
 
 // TestSumsNEONIgnoresRegisterState checks that sumsNEON does not read any
 // register before writing it, by entering it with all of them dirty.

@@ -2,20 +2,18 @@
 
 #include "textflag.h"
 
-// func callSumsNEONDirtyRegs(buf []byte, cols *[64]uint16) (sum, prefix uint32)
+// func callSumsNEONDirtyRegs(buf []byte) (sum, weighted, prefix uint32)
 //
 // Calls sumsNEON with every general-purpose and vector register the caller
 // does not own set to all ones. It is only built with the simd_asmtest tag,
 // to catch the kernel reading a register before writing it.
-TEXT ·callSumsNEONDirtyRegs(SB), NOSPLIT, $48-40
+TEXT ·callSumsNEONDirtyRegs(SB), NOSPLIT, $48-36
 	MOVD buf_base+0(FP), R0
 	MOVD R0, 8(RSP)
 	MOVD buf_len+8(FP), R0
 	MOVD R0, 16(RSP)
 	MOVD buf_cap+16(FP), R0
 	MOVD R0, 24(RSP)
-	MOVD cols+24(FP), R0
-	MOVD R0, 32(RSP)
 
 	// R18 is reserved by the platform, R27 by the assembler, R28 holds g,
 	// R29 is the frame pointer and R30 the link register.
@@ -81,8 +79,10 @@ TEXT ·callSumsNEONDirtyRegs(SB), NOSPLIT, $48-40
 
 	BL ·sumsNEON(SB)
 
+	MOVW 32(RSP), R0
+	MOVW R0, sum+24(FP)
+	MOVW 36(RSP), R0
+	MOVW R0, weighted+28(FP)
 	MOVW 40(RSP), R0
-	MOVW R0, sum+32(FP)
-	MOVW 44(RSP), R0
-	MOVW R0, prefix+36(FP)
+	MOVW R0, prefix+32(FP)
 	RET
