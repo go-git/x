@@ -3,7 +3,7 @@ module github.com/go-git/x/plugin/objectsigner/gpg
 go 1.26.0
 
 require (
-	github.com/ProtonMail/go-crypto v1.3.0
+	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/stretchr/testify v1.12.1
 )
 
