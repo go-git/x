@@ -345,3 +345,65 @@ func FuzzUpdate(f *testing.F) {
 		}
 	})
 }
+
+// FuzzUnmarshalBinary restores the same state into this package and into
+// hash/adler32, which accepts any 32-bit state, including halves that are
+// not reduced modulo 65521. Both must agree on whether the state is valid,
+// on every checksum after it and on what they marshal.
+func FuzzUnmarshalBinary(f *testing.F) {
+	f.Add([]byte(magic+"\x00\x00\x00\x01"), []byte("Wikipedia"), uint16(4))
+	f.Add([]byte(magic+"\xff\xf0\xff\xf0"), bytes.Repeat([]byte{0xff}, 2*chunkSize+65), uint16(chunkSize+1))
+	f.Add([]byte(magic+"\xff\xff\xff\xff"), bytes.Repeat([]byte{0xff}, nmax+1), uint16(blockSize))
+	f.Add([]byte(magic+"\x00\x00"), []byte{}, uint16(0))
+
+	f.Fuzz(func(t *testing.T, state, input []byte, split uint16) {
+		want := asStateHash(t, stdadler32.New())
+		got := asStateHash(t, New())
+
+		wantErr := want.UnmarshalBinary(state)
+		gotErr := got.UnmarshalBinary(state)
+
+		if (gotErr == nil) != (wantErr == nil) {
+			t.Fatalf("UnmarshalBinary(%x) error = %v, hash/adler32 error = %v", state, gotErr, wantErr)
+		}
+
+		if gotErr != nil {
+			return
+		}
+
+		cloned, err := got.Clone()
+		if err != nil {
+			t.Fatalf("Clone: %v", err)
+		}
+
+		clone, ok := cloned.(hash.Hash32)
+		if !ok {
+			t.Fatalf("Clone returned %T, not a hash.Hash32", cloned)
+		}
+
+		cut := min(int(split), len(input))
+		_, _ = want.Write(input)
+		_, _ = got.Write(input[:cut])
+		_, _ = got.Write(input[cut:])
+		_, _ = clone.Write(input)
+
+		if got.Sum32() != want.Sum32() || clone.Sum32() != want.Sum32() {
+			t.Fatalf("from state %x over %d bytes: Sum32 = %#08x, clone %#08x, hash/adler32 %#08x",
+				state, len(input), got.Sum32(), clone.Sum32(), want.Sum32())
+		}
+
+		gotState, err := got.MarshalBinary()
+		if err != nil {
+			t.Fatalf("MarshalBinary: %v", err)
+		}
+
+		wantState, err := want.MarshalBinary()
+		if err != nil {
+			t.Fatalf("hash/adler32 MarshalBinary: %v", err)
+		}
+
+		if !bytes.Equal(gotState, wantState) {
+			t.Fatalf("MarshalBinary = %x, hash/adler32 %x", gotState, wantState)
+		}
+	})
+}
