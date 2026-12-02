@@ -32,7 +32,8 @@ BENCH_TIME ?= 1s
 BENCH_COUNT ?= 8
 BENCH_PKGS = \
 	'simd:./adler32:^BenchmarkChecksum$$/^(simd|stdlib)/' \
-	'plugin/zlib:.:^Benchmark(Decompress|Compress)$$/^(klauspost|simd)/'
+	'plugin/zlib:.:^Benchmark(Decompress|Compress)$$/^(klauspost|simd)/' \
+	'compress:./inflate:^Benchmark(Pack|Size)$$//^(klauspost|inflate)$$'
 BENCHSTAT_VERSION = v0.0.0-20260709024250-82a0b07e230d
 
 bench:
