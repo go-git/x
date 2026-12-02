@@ -1,6 +1,10 @@
 name: Test
 on:
   workflow_dispatch:
+    inputs:
+      base:
+        description: Revision the benchmark job compares the dispatched ref against
+        default: origin/main
   push:
     branches:
     - main
@@ -14,7 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         go-version: [oldstable, stable]
-        platform: [ubuntu-latest, macos-latest, windows-latest]
+        # ubuntu-24.04-arm and macos-latest run the arm64 NEON kernels on the
+        # two arm64 cores they meet most: Neoverse and Apple silicon.
+        platform: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
 
     permissions:
       contents: read
@@ -34,3 +40,88 @@ jobs:
 
     - name: Test
       run: make test
+
+    - name: Benchmark
+      # One iteration each, to check that the benchmarks still run.
+      run: make bench BENCH_TIME=1x
+
+  benchmark:
+    # Compares the pull request against its base, or a dispatched ref against
+    # the base input, on the same runner, so the step summary shows the change
+    # rather than the difference between runners.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+
+    permissions:
+      contents: read
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+
+    - name: Install Go
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version: stable
+
+    - name: Compare benchmarks against the base
+      env:
+        BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+        PLATFORM: ${{ matrix.platform }}
+      run: |
+        set -o pipefail
+        make bench-compare BASE="$BASE" | tee bench.txt
+        {
+          echo "### Benchmarks on $PLATFORM against $BASE"
+          echo '```'
+          cat bench.txt
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+  fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The assembly kernels are architecture specific, so each one needs to
+        # be fuzzed on hardware that runs it. macos-latest and
+        # ubuntu-24.04-arm are both arm64, but leave different state behind in
+        # the registers the assembly does not own.
+        platform: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+
+    permissions:
+      contents: read
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Install Go
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version: stable
+
+    - name: Locate the fuzz corpus
+      id: corpus
+      run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the fuzz corpus
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.corpus.outputs.dir }}
+        key: fuzz-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}
+        restore-keys: |
+          fuzz-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Run fuzzers
+      env:
+        # Run each target briefly to ensure it is working. Long runs happen
+        # in OSS-Fuzz.
+        FUZZ_TIME: 30s
+      run: make fuzz
