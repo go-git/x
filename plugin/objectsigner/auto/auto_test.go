@@ -24,14 +24,20 @@ import (
 	"github.com/go-git/x/plugin/objectsigner/auto"
 )
 
+const (
+	sshKeyFile    = "id_ed25519"
+	sshPubKeyFile = "id_ed25519.pub"
+	gpgKeyFile    = "key.asc"
+)
+
 func TestFromConfigSSH(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeSSHKey(t, filepath.Join(dir, "id_ed25519"))
+	writeSSHKey(t, filepath.Join(dir, sshKeyFile))
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "id_ed25519",
+		SigningKey: sshKeyFile,
 		Format:     auto.FormatSSH,
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -52,10 +58,10 @@ func TestFromConfigSSHPubSuffixNoAgent(t *testing.T) {
 	dir := t.TempDir()
 
 	// Write a private key to a file whose name ends in .pub.
-	writeSSHKey(t, filepath.Join(dir, "id_ed25519.pub"))
+	writeSSHKey(t, filepath.Join(dir, sshPubKeyFile))
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "id_ed25519.pub",
+		SigningKey: sshPubKeyFile,
 		Format:     auto.FormatSSH,
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -78,10 +84,10 @@ func TestFromConfigSSHPassphraseProtected(t *testing.T) {
 	block, err := gossh.MarshalPrivateKeyWithPassphrase(priv, "", []byte("secret"))
 	require.NoError(t, err)
 
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "id_ed25519"), pem.EncodeToMemory(block), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, sshKeyFile), pem.EncodeToMemory(block), 0o600))
 
 	_, err = auto.FromConfig(auto.Config{
-		SigningKey: "id_ed25519",
+		SigningKey: sshKeyFile,
 		Format:     auto.FormatSSH,
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -139,10 +145,10 @@ func TestFromConfigSSHAgentPubKeyPath(t *testing.T) {
 
 	dir := t.TempDir()
 	keyring := agent.NewKeyring()
-	addAgentKey(t, keyring, filepath.Join(dir, "id_ed25519.pub"))
+	addAgentKey(t, keyring, filepath.Join(dir, sshPubKeyFile))
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "id_ed25519.pub",
+		SigningKey: sshPubKeyFile,
 		Format:     auto.FormatSSH,
 		FS:         osfs.New(dir),
 		SSHAgent:   keyring,
@@ -167,13 +173,13 @@ func TestFromConfigSSHAgentMultipleKeys(t *testing.T) {
 	addAgentKey(t, keyring, "")
 
 	// Target key — its public key is written to disk.
-	targetPub := addAgentKey(t, keyring, filepath.Join(dir, "id_ed25519.pub"))
+	targetPub := addAgentKey(t, keyring, filepath.Join(dir, sshPubKeyFile))
 
 	// Add another decoy after.
 	addAgentKey(t, keyring, "")
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "id_ed25519.pub",
+		SigningKey: sshPubKeyFile,
 		Format:     auto.FormatSSH,
 		FS:         osfs.New(dir),
 		SSHAgent:   keyring,
@@ -206,7 +212,7 @@ func TestFromConfigSSHAgentPubKeyNotInAgent(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, os.WriteFile(
-		filepath.Join(dir, "id_ed25519.pub"),
+		filepath.Join(dir, sshPubKeyFile),
 		gossh.MarshalAuthorizedKey(sshPub),
 		0o600,
 	))
@@ -215,7 +221,7 @@ func TestFromConfigSSHAgentPubKeyNotInAgent(t *testing.T) {
 	addAgentKey(t, keyring, "")
 
 	_, err = auto.FromConfig(auto.Config{
-		SigningKey: "id_ed25519.pub",
+		SigningKey: sshPubKeyFile,
 		Format:     auto.FormatSSH,
 		FS:         osfs.New(dir),
 		SSHAgent:   keyring,
@@ -242,18 +248,18 @@ func TestFromConfigSSHAgentPrivateKeyPath(t *testing.T) {
 
 	block, err := gossh.MarshalPrivateKey(priv, "")
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "id_ed25519"), pem.EncodeToMemory(block), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, sshKeyFile), pem.EncodeToMemory(block), 0o600))
 
 	sshPub, err := gossh.NewPublicKey(pub)
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "id_ed25519.pub"), gossh.MarshalAuthorizedKey(sshPub), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, sshPubKeyFile), gossh.MarshalAuthorizedKey(sshPub), 0o600))
 
-	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct // only PrivateKey is required
+	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct_v5 // only PrivateKey is required
 		PrivateKey: priv,
 	}))
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "id_ed25519",
+		SigningKey: sshKeyFile,
 		Format:     auto.FormatSSH,
 		FS:         osfs.New(dir),
 		SSHAgent:   keyring,
@@ -275,10 +281,10 @@ func TestFromConfigSSHAgentNoPrivateKeyFallback(t *testing.T) {
 	keyring := agent.NewKeyring()
 
 	// Add a key to the agent but do NOT write the private key to disk.
-	addAgentKey(t, keyring, filepath.Join(dir, "id_ed25519.pub"))
+	addAgentKey(t, keyring, filepath.Join(dir, sshPubKeyFile))
 
 	_, err := auto.FromConfig(auto.Config{
-		SigningKey: "id_ed25519", // private key file does not exist
+		SigningKey: sshKeyFile, // private key file does not exist
 		Format:     auto.FormatSSH,
 		FS:         osfs.New(dir),
 		SSHAgent:   keyring,
@@ -342,10 +348,10 @@ func TestFromConfigGPG(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeGPGKeyRing(t, filepath.Join(dir, "key.asc"), newGPGEntity(t))
+	writeGPGKeyRing(t, filepath.Join(dir, gpgKeyFile), newGPGEntity(t))
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "key.asc",
+		SigningKey: gpgKeyFile,
 		Format:     auto.FormatOpenPGP,
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -363,10 +369,10 @@ func TestFromConfigGPGDefaultFormat(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeGPGKeyRing(t, filepath.Join(dir, "key.asc"), newGPGEntity(t))
+	writeGPGKeyRing(t, filepath.Join(dir, gpgKeyFile), newGPGEntity(t))
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "key.asc",
+		SigningKey: gpgKeyFile,
 		Format:     "",
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -399,10 +405,10 @@ func TestFromConfigGPGEncryptedKey(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeEncryptedGPGKey(t, filepath.Join(dir, "key.asc"))
+	writeEncryptedGPGKey(t, filepath.Join(dir, gpgKeyFile))
 
 	_, err := auto.FromConfig(auto.Config{
-		SigningKey: "key.asc",
+		SigningKey: gpgKeyFile,
 		Format:     auto.FormatOpenPGP,
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -432,10 +438,10 @@ func TestFromConfigGPGEncryptedThenUnencrypted(t *testing.T) {
 	require.NoError(t, encrypted.SerializePrivateWithoutSigning(armorWriter, nil))
 	require.NoError(t, unencrypted.SerializePrivate(armorWriter, nil))
 	require.NoError(t, armorWriter.Close())
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "key.asc"), buf.Bytes(), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, gpgKeyFile), buf.Bytes(), 0o600))
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "key.asc",
+		SigningKey: gpgKeyFile,
 		Format:     auto.FormatOpenPGP,
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -452,10 +458,10 @@ func TestFromConfigGPGMultipleKeys(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeGPGKeyRing(t, filepath.Join(dir, "key.asc"), newGPGEntity(t), newGPGEntity(t))
+	writeGPGKeyRing(t, filepath.Join(dir, gpgKeyFile), newGPGEntity(t), newGPGEntity(t))
 
 	signer, err := auto.FromConfig(auto.Config{
-		SigningKey: "key.asc",
+		SigningKey: gpgKeyFile,
 		Format:     auto.FormatOpenPGP,
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -473,10 +479,10 @@ func TestFromConfigGPGNoPrivateKey(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	writeGPGPublicKeyOnly(t, filepath.Join(dir, "key.asc"), newGPGEntity(t))
+	writeGPGPublicKeyOnly(t, filepath.Join(dir, gpgKeyFile), newGPGEntity(t))
 
 	_, err := auto.FromConfig(auto.Config{
-		SigningKey: "key.asc",
+		SigningKey: gpgKeyFile,
 		Format:     auto.FormatOpenPGP,
 		FS:         osfs.New(dir),
 		SSHAgent:   nil,
@@ -507,7 +513,7 @@ func TestFromConfigSSHHomeTilde(t *testing.T) {
 	block, err := gossh.MarshalPrivateKey(priv, "")
 	require.NoError(t, err)
 
-	writeFileFS(t, mfs, filepath.Join(home, ".ssh", "id_ed25519"), pem.EncodeToMemory(block))
+	writeFileFS(t, mfs, filepath.Join(home, ".ssh", sshKeyFile), pem.EncodeToMemory(block))
 
 	signer, err := auto.FromConfig(auto.Config{
 		SigningKey: "~/.ssh/id_ed25519",
@@ -536,14 +542,14 @@ func TestFromConfigSSHAgentHomeTildePubKey(t *testing.T) {
 	require.NoError(t, err)
 
 	keyring := agent.NewKeyring()
-	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct // only PrivateKey is required
+	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct_v5 // only PrivateKey is required
 		PrivateKey: priv,
 	}))
 
 	sshPub, err := gossh.NewPublicKey(pub)
 	require.NoError(t, err)
 
-	writeFileFS(t, mfs, filepath.Join(home, ".ssh", "id_ed25519.pub"), gossh.MarshalAuthorizedKey(sshPub))
+	writeFileFS(t, mfs, filepath.Join(home, ".ssh", sshPubKeyFile), gossh.MarshalAuthorizedKey(sshPub))
 
 	signer, err := auto.FromConfig(auto.Config{
 		SigningKey: "~/.ssh/id_ed25519.pub",
@@ -577,7 +583,7 @@ func TestFromConfigGPGHomeTilde(t *testing.T) {
 	require.NoError(t, entity.SerializePrivate(armorWriter, nil))
 	require.NoError(t, armorWriter.Close())
 
-	writeFileFS(t, mfs, filepath.Join(home, ".gnupg", "key.asc"), buf.Bytes())
+	writeFileFS(t, mfs, filepath.Join(home, ".gnupg", gpgKeyFile), buf.Bytes())
 
 	signer, err := auto.FromConfig(auto.Config{
 		SigningKey: "~/.gnupg/key.asc",
@@ -676,7 +682,7 @@ func addAgentKey(t *testing.T, keyring agent.Agent, pubPath string) gossh.Public
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 
-	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct // only PrivateKey is required
+	require.NoError(t, keyring.Add(agent.AddedKey{ //nolint:exhaustruct_v5 // only PrivateKey is required
 		PrivateKey: priv,
 	}))
 

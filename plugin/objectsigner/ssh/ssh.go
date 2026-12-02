@@ -39,8 +39,6 @@ var (
 
 // FromKey creates a new SSH signer that uses the provided ssh.Signer and
 // hash algorithm to produce armored SSH signatures.
-//
-//nolint:revive // returning unexported *signer is intentional; callers use it opaquely
 func FromKey(sshSigner gossh.Signer, opts ...Option) (*signer, error) {
 	if sshSigner == nil {
 		return nil, ErrNilSigner

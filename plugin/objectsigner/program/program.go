@@ -79,8 +79,6 @@ var (
 // prefixed with key::. For compatibility with Git, raw ssh-* public keys are
 // also accepted as literals. Path-style SSH keys have ~ and ~user prefixes
 // expanded before they are passed to ssh-keygen.
-//
-//nolint:revive // returning unexported *signer is intentional; callers use it via Signer interface inference
 func New(format Format, program, signingKey string) (*signer, error) {
 	return newSigner(
 		format,
@@ -433,6 +431,7 @@ type execCommand struct {
 }
 
 func newExecCommand(ctx context.Context, program string, args ...string) *execCommand {
+	//nolint:gosec // G204: program is the caller-configured signer, like git's gpg.program.
 	cmd := exec.CommandContext(ctx, program, args...)
 
 	return &execCommand{

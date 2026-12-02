@@ -233,8 +233,7 @@ func sshSignerFromPrivateKeyFile(fsys billy.Basic, keyInfoOrPath string) (Signer
 
 	signer, err := gossh.ParsePrivateKey(data)
 	if err != nil {
-		var passErr *gossh.PassphraseMissingError
-		if errors.As(err, &passErr) {
+		if _, ok := errors.AsType[*gossh.PassphraseMissingError](err); ok {
 			return nil, ErrPassphraseUnsupported
 		}
 
