@@ -77,6 +77,24 @@ func TestChecksumUnaligned(t *testing.T) {
 
 // Starting from a state with both halves at mod-1 exercises the largest
 // intermediate sums the chunked SIMD path can produce.
+// TestUpdateEveryLength checks every length up to two chunks and a block,
+// at every alignment within a block, so that every tail the SIMD kernels
+// hand back to the generic code is covered.
+func TestUpdateEveryLength(t *testing.T) {
+	t.Parallel()
+
+	buf := randomBytes(2*chunkSize+2*blockSize, 7)
+
+	for offset := range blockSize {
+		for length := 0; length <= 2*chunkSize+blockSize; length++ {
+			input := buf[offset : offset+length]
+			if got, want := Update(1, input), updateGeneric(1, input); got != want {
+				t.Fatalf("Update(len=%d, offset=%d) = %#08x, want %#08x", length, offset, got, want)
+			}
+		}
+	}
+}
+
 func TestUpdateMaximalState(t *testing.T) {
 	t.Parallel()
 
@@ -333,13 +351,15 @@ func FuzzChecksum(f *testing.F) {
 }
 
 // FuzzUpdate checks arbitrary starting states, which hash/adler32 cannot
-// be seeded with directly. The generic implementation is the oracle.
+// be seeded with directly. They include halves that are not reduced modulo
+// 65521, which UnmarshalBinary accepts as hash/adler32 does. The generic
+// implementation is the oracle.
 func FuzzUpdate(f *testing.F) {
 	f.Add(uint32(1), []byte("hello"))
 	f.Add(uint32((mod-1)<<halfBits|(mod-1)), bytes.Repeat([]byte{0xff}, 300))
+	f.Add(uint32(0xffffffff), bytes.Repeat([]byte{0xff}, nmax+1))
 
 	f.Fuzz(func(t *testing.T, adler uint32, input []byte) {
-		adler = ((adler>>halfBits)%mod)<<halfBits | (adler&halfMask)%mod
 		if got, want := Update(adler, input), updateGeneric(adler, input); got != want {
 			t.Fatalf("Update(%#08x, len=%d) = %#08x, want %#08x", adler, len(input), got, want)
 		}
