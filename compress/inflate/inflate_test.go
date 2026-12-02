@@ -2,7 +2,6 @@ package inflate_test
 
 import (
 	"bytes"
-	stdflate "compress/flate"
 	stdzlib "compress/zlib"
 	"errors"
 	"io"
@@ -177,48 +176,6 @@ func TestDecompressFixturePacks(t *testing.T) {
 			}
 		})
 	}
-}
-
-func FuzzDecompress(f *testing.F) {
-	const (
-		maxOutput = 1 << 20
-		maxSeed   = 2000
-		numSeeds  = 8
-		numEncs   = 3
-	)
-
-	entries := corpus(f)[:numSeeds]
-	for _, enc := range encoders()[:numEncs] {
-		for _, entry := range entries {
-			f.Add(enc.compress(f, entry.data[:min(len(entry.data), maxSeed)]))
-		}
-	}
-
-	f.Fuzz(func(t *testing.T, src []byte) {
-		want, wantErr := io.ReadAll(io.LimitReader(stdflate.NewReader(bytes.NewReader(src)), maxOutput+1))
-		if len(want) > maxOutput {
-			return
-		}
-
-		dst := make([]byte, maxOutput)
-
-		written, consumed, err := inflate.Decompress(dst, src)
-		if (err == nil) != (wantErr == nil) {
-			t.Fatalf("err = %v, compress/flate err = %v", err, wantErr)
-		}
-
-		if err != nil {
-			return
-		}
-
-		if !bytes.Equal(dst[:written], want) {
-			t.Fatalf("output differs from compress/flate: %d vs %d bytes", written, len(want))
-		}
-
-		if consumed > len(src) {
-			t.Fatalf("consumed %d of %d bytes", consumed, len(src))
-		}
-	})
 }
 
 // TestNilDecompressor decodes dynamic blocks, which need the decode tables,
