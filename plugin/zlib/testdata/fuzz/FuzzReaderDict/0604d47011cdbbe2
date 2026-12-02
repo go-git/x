@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("x\xbb6\xc2\x0fj¡\x8ekT|T|T|\xf0\x8b\x03\x02\x00\x00\xff\xff\x90\x99aXtree blob commit author committer parent")
+uint16(28)
+bool(true)
