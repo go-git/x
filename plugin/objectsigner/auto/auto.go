@@ -19,6 +19,7 @@ package auto
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -85,6 +86,16 @@ type Config struct {
 	//   - A key:: literal (e.g. "key::ssh-ed25519 AAAA...") when SSHAgent is
 	//     set; the agent is queried for the matching signer.
 	//   - Empty string when SSHAgent is set; the first agent signer is used.
+	//
+	// A key:: literal or .pub entry is matched against the agent by its
+	// public-key bytes, so a key of a type golang.org/x/crypto/ssh cannot parse,
+	// such as OpenSSH 10.6's ssh-mldsa44-ed25519, can be selected too. Signing
+	// with such a key needs sshsig support for the type, which requires Go 1.27;
+	// with an older Go, signing fails with an error wrapping
+	// github.com/hiddeco/sshsig.ErrUnsupportedKeyType. A type sshsig never
+	// supports, such as ssh-dss, can be selected and fails the same way. The first
+	// entry of a .pub file decides the key. If it is of such a type and damaged,
+	// that is an error, and options before it are not understood.
 	//
 	// For OpenPGP format: path to an armored private-key file.
 	//
@@ -197,12 +208,12 @@ func sshSignerFromLiteral(sshAgent agent.Agent, key string) (Signer, error) {
 		return nil, fmt.Errorf("%w: signingKey must be a file path when ssh-agent is not being used", ErrNoPrivateKey)
 	}
 
-	pubKey, err := parseAuthorizedKey([]byte(sshTrimIdentifier(key)))
+	blob, err := publicKeyBlob([]byte(sshTrimIdentifier(key)))
 	if err != nil {
 		return nil, fmt.Errorf("parsing SSH public key from signingKey literal: %w", err)
 	}
 
-	return sshFromAgent(sshAgent, pubKey.Marshal())
+	return sshFromAgent(sshAgent, blob)
 }
 
 // sshSignerFromPubFile reads a .pub file from fsys and matches it against the SSH agent.
@@ -214,12 +225,12 @@ func sshSignerFromPubFile(fsys billy.Basic, keyInfoOrPath string, sshAgent agent
 		return nil, fmt.Errorf("reading SSH public key: %w", err)
 	}
 
-	pubKey, err := parseAuthorizedKey(pubData)
+	blob, err := publicKeyBlob(pubData)
 	if err != nil {
 		return nil, fmt.Errorf("parsing SSH public key: %w", err)
 	}
 
-	return sshFromAgent(sshAgent, pubKey.Marshal())
+	return sshFromAgent(sshAgent, blob)
 }
 
 // sshSignerFromPrivateKeyFile reads a private key from fsys and returns a signer.
@@ -248,19 +259,125 @@ func sshSignerFromPrivateKeyFile(fsys billy.Basic, keyInfoOrPath string) (Signer
 	return result, nil
 }
 
-// parseAuthorizedKey parses a single entry from an authorized_keys file,
-// returning only the public key. It wraps gossh.ParseAuthorizedKey,
-// discarding the unused return values.
+var (
+	errMissingKeyData  = errors.New("no key data")
+	errEmptyKeyData    = errors.New("key data has a type and no key")
+	errKeyTypeMismatch = errors.New("key type does not match key data")
+)
+
+// maxEchoedName bounds how much of a key type name an error message repeats.
+const maxEchoedName = 64
+
+// publicKeyBlob returns the wire-format public key blob of the first entry in
+// an authorized_keys style input.
 //
-//nolint:ireturn // gossh.PublicKey is an external interface; no concrete type is accessible.
-func parseAuthorizedKey(data []byte) (gossh.PublicKey, error) {
+// An entry whose type golang.org/x/crypto/ssh can parse goes through x/crypto:
+// malformed ones are rejected, options before the type are understood, and
+// lines that are not entries are skipped. An entry of a type it cannot parse,
+// such as OpenSSH 10.6's ssh-mldsa44-ed25519, is matched by its bytes instead,
+// because the agent protocol treats key blobs as opaque. Such an entry is
+// recognised by a first line that begins with a key type name x/crypto does
+// not know, and must be well-formed: if it is not, that is an error, and a
+// later entry is not selected in its place. Options before a key of such a
+// type are not understood.
+func publicKeyBlob(data []byte) ([]byte, error) {
+	fields := firstEntryFields(data)
+	if len(fields) > 0 && looksLikeKeyType(fields[0]) && !keyTypeParsable(fields[0]) {
+		blob, err := rawPublicKeyBlob(fields)
+		if err != nil {
+			return nil, fmt.Errorf("parsing authorized key of type %q: %w", truncate(fields[0], maxEchoedName), err)
+		}
+
+		return blob, nil
+	}
+
 	//nolint:dogsled // API returns 5 values; only key+err are needed.
 	pubKey, _, _, _, err := gossh.ParseAuthorizedKey(data)
 	if err != nil {
 		return nil, fmt.Errorf("parsing authorized key: %w", err)
 	}
 
-	return pubKey, nil
+	return pubKey.Marshal(), nil
+}
+
+// looksLikeKeyType reports whether s begins as the names of OpenSSH key types
+// do. No option of an authorized_keys entry does, so options and other text in
+// an entry's first field are not mistaken for a key type.
+func looksLikeKeyType(s string) bool {
+	return strings.HasPrefix(s, "ssh-") || strings.HasPrefix(s, "sk-") || strings.HasPrefix(s, "ecdsa-")
+}
+
+// keyTypeParsable reports whether golang.org/x/crypto/ssh recognises name as a
+// key type it can parse in this build. It has no typed error for an unknown
+// type, so the check probes ParsePublicKey with a key of that type and no
+// key data and looks at how it fails: a recognised type fails on the missing
+// data, an unknown one by name, and ML-DSA, before Go 1.27, as unsupported.
+func keyTypeParsable(name string) bool {
+	_, err := gossh.ParsePublicKey(gossh.Marshal(struct{ Name string }{name}))
+	if err == nil {
+		return true
+	}
+
+	return !errors.Is(err, errors.ErrUnsupported) && !strings.Contains(err.Error(), "unknown key algorithm")
+}
+
+// firstEntryFields returns the whitespace-separated fields of the first line
+// of data that is neither blank nor a comment, or nil if there is none.
+func firstEntryFields(data []byte) []string {
+	for line := range strings.Lines(string(data)) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+
+		return fields
+	}
+
+	return nil
+}
+
+// rawPublicKeyBlob decodes the "type base64" fields of an entry without
+// interpreting the key. It checks that the type named in the entry matches
+// the one the blob starts with, as OpenSSH does.
+func rawPublicKeyBlob(fields []string) ([]byte, error) {
+	if len(fields) < sshAuthorizedKeyFields {
+		return nil, errMissingKeyData
+	}
+
+	blob, err := base64.StdEncoding.DecodeString(fields[1])
+	if err != nil {
+		return nil, fmt.Errorf("decoding key data: %w", err)
+	}
+
+	var wire struct {
+		Name string
+		Rest []byte `ssh:"rest"`
+	}
+
+	err = gossh.Unmarshal(blob, &wire)
+	if err != nil {
+		return nil, fmt.Errorf("reading key type: %w", err)
+	}
+
+	if wire.Name != fields[0] {
+		return nil, fmt.Errorf("%w: %q declared, %q encoded",
+			errKeyTypeMismatch, truncate(fields[0], maxEchoedName), truncate(wire.Name, maxEchoedName))
+	}
+
+	if len(wire.Rest) == 0 {
+		return nil, errEmptyKeyData
+	}
+
+	return blob, nil
+}
+
+// truncate returns s cut to at most n bytes, marked with an ellipsis if cut.
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+
+	return s[:n] + "…"
 }
 
 // sshAuthorizedKeyFields is the minimum number of space-separated fields in
