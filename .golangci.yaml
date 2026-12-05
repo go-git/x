@@ -6,6 +6,12 @@ linters:
   - exhaustruct # Deprecated in favour of exhaustruct_v5.
   - gomodguard # Deprecated in favour of gomodguard_v2.
   - wsl
+  exclusions:
+    # Integration-test harnesses shell out to git/gpg and rely on patterns the
+    # production-oriented linters flag (subprocess exec, package-level test
+    # state, long table-driven tests). Exempt them from linting.
+    paths:
+    - conformance_.*_test\.go
   settings:
     gomoddirectives:
       replace-local: true
