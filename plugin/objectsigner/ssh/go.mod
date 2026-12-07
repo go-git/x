@@ -3,7 +3,7 @@ module github.com/go-git/x/plugin/objectsigner/ssh
 go 1.26.0
 
 require (
-	github.com/hiddeco/sshsig v0.5.0
+	github.com/hiddeco/sshsig v0.6.0
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/crypto v0.60.0
 )

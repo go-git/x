@@ -1,5 +1,5 @@
-github.com/hiddeco/sshsig v0.5.0 h1:MPgSDYBWkrlwW1rXai+FvTd4wjJM3GmXPZuCEzdMyoY=
-github.com/hiddeco/sshsig v0.5.0/go.mod h1:DiMp4MyKGSq9HC4Mkxpf19BcBLAiY+zNWPDdcrfk1lk=
+github.com/hiddeco/sshsig v0.6.0 h1:rm0v/b9K/WTrF3zoZw66uXlINfuYNBhEPZjvlG9MyBM=
+github.com/hiddeco/sshsig v0.6.0/go.mod h1:RPkPTjyiVJamZUlZSWk9AXstRgoFPC4AV5v0dx0Hwdg=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
